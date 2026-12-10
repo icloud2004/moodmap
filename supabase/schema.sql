@@ -7,6 +7,9 @@ create table if not exists public.moods (
 
 alter table public.moods enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert on table public.moods to anon, authenticated;
+
 drop policy if exists "Anyone can read moods" on public.moods;
 create policy "Anyone can read moods"
 on public.moods
