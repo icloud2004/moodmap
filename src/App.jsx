@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowUpRight, Check, Radio, Sparkles, Users } from 'lucide-react'
+import { Activity, ArrowUpRight, Check, Radio, Sparkles, TrendingUp, Users } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import './App.css'
 
@@ -35,6 +35,12 @@ function App() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
   const [lastMood, setLastMood] = useState(null)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
+
+  useEffect(() => {
+    const clock = setInterval(() => setCurrentTime(Date.now()), 30000)
+    return () => clearInterval(clock)
+  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -91,6 +97,28 @@ function App() {
     (winner, emotion) => (totals[emotion.id] > (totals[winner.id] ?? 0) ? emotion : winner),
     EMOTIONS[0],
   )
+
+  const trend = useMemo(() => {
+    const now = currentTime
+    const bucketSize = 6 * 60 * 1000
+    const buckets = Array.from({ length: 5 }, (_, index) => ({
+      label: index === 4 ? 'Ahora' : `-${(4 - index) * 6}m`,
+      count: 0,
+    }))
+
+    moods.forEach((mood) => {
+      const age = now - new Date(mood.created_at).getTime()
+      if (age >= 0 && age < bucketSize * buckets.length) {
+        const bucketIndex = Math.min(4, Math.floor((buckets.length * bucketSize - age - 1) / bucketSize))
+        buckets[bucketIndex].count += 1
+      }
+    })
+
+    const recent = buckets[4].count
+    const previous = buckets.slice(0, 4).reduce((sum, bucket) => sum + bucket.count, 0)
+    const direction = recent > previous / 4 ? 'subiendo' : recent < previous / 4 ? 'bajando' : 'estable'
+    return { buckets, max: Math.max(1, ...buckets.map((bucket) => bucket.count)), recent, direction }
+  }, [moods, currentTime])
 
   function getZoneMoods(zoneId) {
     return moods.filter((mood) => mood.zone === zoneId)
@@ -245,6 +273,26 @@ function App() {
             })}
           </div>
           {lastMoodEmotion && lastMoodZone && <div className="live-toast"><span>{lastMoodEmotion.emoji}</span><span>Alguien en <strong>{lastMoodZone.label}</strong> se siente {lastMoodEmotion.label.toLowerCase()}</span></div>}
+        </div>
+      </section>
+
+      <section className="trend-card card">
+        <div className="trend-intro">
+          <div className="card-heading">
+            <div><span className="section-number">03</span><h2>La energía en movimiento</h2></div>
+            <TrendingUp size={20} />
+          </div>
+          <p>Actividad emocional durante los últimos 30 minutos.</p>
+          <div className="trend-highlight"><strong>{trend.recent}</strong><span>moods ahora</span><small>La energía está {trend.direction}</small></div>
+        </div>
+        <div className="trend-chart" aria-label="Actividad emocional de los últimos 30 minutos">
+          {trend.buckets.map((bucket) => (
+            <div className="trend-column" key={bucket.label}>
+              <span className="trend-value">{bucket.count || ''}</span>
+              <div className="trend-bar-track"><i style={{ height: `${Math.max(8, (bucket.count / trend.max) * 100)}%` }} /></div>
+              <small>{bucket.label}</small>
+            </div>
+          ))}
         </div>
       </section>
 
